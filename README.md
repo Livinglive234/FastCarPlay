@@ -90,7 +90,8 @@ What is working:
 What is not working:
 - Multi touch - i have no means to test it and no idea how it should work
 - Some android keys are not mapped
-- No methods to edit autoconnect list or switch wireless devices
+- Phone management (switch wireless devices, forget a device) is available through the
+  control socket ([docs/control-socket.md](docs/control-socket.md)), but not yet tested on a dongle
 
 ### Notes
 - Do not try to run debug builds if you do not need to debug application. They consume a lot of memory for address sanitising thats grow over time.
@@ -114,7 +115,7 @@ Next
 - [ ] Car menu with status, settings and options to run custom scripts
 - [ ] Canbus script communication or some sort of side key press handling
 - [ ] Better android navigation
-- [ ] Switch between wireless devices
+- [ ] Switch between wireless devices (control socket added; needs testing on a dongle)
 
 ## Acknowledgement
 The project is inspired and based on great work done by other developers:

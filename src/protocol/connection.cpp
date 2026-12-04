@@ -1,6 +1,8 @@
 #include "connection.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <ctime>
 #include <sstream>
 #include <stdexcept>
@@ -11,6 +13,7 @@
 #include "common/logger.h"
 #include "protocol/protocol_const.h"
 #include "common/functions.h"
+#include "common/json_text.h"
 #include "settings.h"
 
 Connection::Connection()
@@ -308,6 +311,7 @@ void Connection::onDeviceConnect(libusb_device_handle *handler, libusb_device *d
     }
 
     sendInit();
+    emitEvent("{\"event\":\"dongle\",\"online\":true}");
 }
 
 void Connection::onDeviceDisconnect()
@@ -316,6 +320,7 @@ void Connection::onDeviceDisconnect()
 
     log_i("Device disconnected");
     _connected = false;
+    emitEvent("{\"event\":\"dongle\",\"online\":false}");
     _state = PROTOCOL_STATUS_ERROR;
     _processQueue.notify();
 
@@ -352,6 +357,14 @@ void Connection::onPhoneDisconnect()
 
     _method = "unknown";
     _phoneName = "phone";
+    {
+        std::lock_guard<std::mutex> lock(_phonesMutex);
+        _phoneLabel.clear();
+        _phoneMethod.clear();
+        _phoneType = 0;
+        _phoneWifi = 0;
+    }
+    emitEvent("{\"event\":\"phone\",\"connected\":false}");
 }
 
 void Connection::readLoop()
@@ -660,12 +673,34 @@ void Connection::onMessage(std::unique_ptr<Message> message)
         case 2:
             _recorder.stop();
             return;
+
+        default:
+            onControlEvent(message->getInt(0));
+            return;
         }
     }
 
     if (message->type() == CMD_PLUGGED)
     {
+        {
+            std::lock_guard<std::mutex> lock(_phonesMutex);
+            _phoneType = message->length() >= 4 ? message->getInt(0) : 0;
+            _phoneWifi = message->length() >= 8 ? message->getInt(4) : 0;
+        }
         onPhoneConnect();
+        emitEvent(statusJson());
+        return;
+    }
+
+    if (message->type() == CMD_DEVICE_LIST)
+    {
+        onPairedList(*message);
+        return;
+    }
+
+    if (message->type() == CMD_DEVICE_ONLINE)
+    {
+        onOnlineList(*message);
         return;
     }
 
@@ -689,6 +724,17 @@ void Connection::onMessage(std::unique_ptr<Message> message)
             _method = buf;
         if (jsonFindString(message->data(), message->length(), "btName", buf, 64))
             _phoneName = buf;
+        {
+            std::lock_guard<std::mutex> lock(_phonesMutex);
+            _phoneLabel = _phoneName;
+            _phoneMethod = _method;
+        }
+        // Pass the dongle's JSON on as text, so the client can read DevList etc.
+        std::string raw(reinterpret_cast<const char *>(message->data()), message->length());
+        raw.erase(std::find(raw.begin(), raw.end(), '\0'), raw.end());
+        emitEvent("{\"event\":\"boxinfo\",\"json\":" + jsonQuote(raw) + "}");
+        if (_phoneConnected)
+            emitEvent(statusJson());
         return;
     }
 
@@ -710,4 +756,330 @@ const std::string Connection::status() const
         << _phoneName << " via " << _method;
 
     return out.str();
+}
+
+// ---------------------------------------------------------------------------
+// Phone management
+//
+// Message formats were found in Carlinkit's AutoKit host app:
+//  - CMD_CONNECT_DEVICE (17): 17-byte ASCII address, connect that phone.
+//  - CMD_DEVICE_LIST (18): "<17-char address><name>\n" per phone, ending with
+//    a \0 byte. The dongle sends it; AutoKit sends it back without a phone to
+//    forget that phone.
+//  - CTRL_GET_ONLINE_LIST (1013) asks for CMD_DEVICE_ONLINE (19), a
+//    comma-separated list of the paired phones that are in range.
+// These still need confirming on each dongle firmware.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    struct PairedPhone
+    {
+        std::string address;
+        std::string name;
+        std::string line; // the entry as the dongle sent it
+    };
+
+    bool validAddress(const std::string &address)
+    {
+        if (address.size() != 17)
+            return false;
+        for (size_t i = 0; i < address.size(); i++)
+        {
+            char c = address[i];
+            if (i % 3 == 2)
+            {
+                if (c != ':')
+                    return false;
+            }
+            else if (!std::isxdigit(static_cast<unsigned char>(c)))
+                return false;
+        }
+        return true;
+    }
+
+    bool sameAddress(const std::string &a, const std::string &b)
+    {
+        if (a.size() != b.size())
+            return false;
+        for (size_t i = 0; i < a.size(); i++)
+            if (std::toupper(static_cast<unsigned char>(a[i])) != std::toupper(static_cast<unsigned char>(b[i])))
+                return false;
+        return true;
+    }
+
+    std::vector<PairedPhone> parsePairedList(const std::string &text)
+    {
+        std::vector<PairedPhone> result;
+        size_t start = 0;
+        while (start < text.size())
+        {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos)
+                end = text.size();
+            std::string line = text.substr(start, end - start);
+            start = end + 1;
+
+            line.erase(std::find(line.begin(), line.end(), '\0'), line.end());
+            while (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (line.size() < 17 || !validAddress(line.substr(0, 17)))
+                continue;
+            result.push_back({line.substr(0, 17), line.substr(17), line});
+        }
+        return result;
+    }
+
+    std::string listToJson(const std::vector<PairedPhone> &phones)
+    {
+        std::string out = "[";
+        for (size_t i = 0; i < phones.size(); i++)
+        {
+            if (i > 0)
+                out += ",";
+            out += "{\"address\":" + jsonQuote(phones[i].address) + ",\"name\":" + jsonQuote(phones[i].name) + "}";
+        }
+        return out + "]";
+    }
+
+    const char *controlName(int value)
+    {
+        switch (value)
+        {
+        case CTRL_AUTOCONNECT:
+            return "autoconnect";
+        case CTRL_START_CONNECT:
+            return "start-connect";
+        case CTRL_SCANNING:
+            return "scanning";
+        case CTRL_DEVICE_FOUND:
+            return "device-found";
+        case CTRL_DEVICE_NOT_FOUND:
+            return "device-not-found";
+        case CTRL_CONNECT_FAILED:
+            return "connect-failed";
+        case CTRL_BT_CONNECTED:
+            return "bt-connected";
+        case CTRL_BT_DISCONNECTED:
+            return "bt-disconnected";
+        case CTRL_WIFI_CONNECTED:
+            return "wifi-connected";
+        case CTRL_WIFI_DISCONNECTED:
+            return "wifi-disconnected";
+        case CTRL_BT_PAIR_START:
+            return "bt-pair-start";
+        case CTRL_WIFI_PAIR:
+            return "wifi-pair";
+        default:
+            return "unknown";
+        }
+    }
+}
+
+void Connection::setEventHandler(EventHandler handler)
+{
+    std::lock_guard<std::mutex> lock(_eventMutex);
+    _eventHandler = std::move(handler);
+}
+
+void Connection::emitEvent(const std::string &line)
+{
+    std::lock_guard<std::mutex> lock(_eventMutex);
+    if (_eventHandler)
+        _eventHandler(line);
+}
+
+std::string Connection::statusJson() const
+{
+    std::lock_guard<std::mutex> lock(_phonesMutex);
+    std::string out = "{\"event\":\"status\",\"dongle\":";
+    out += _connected.load() ? "true" : "false";
+    out += ",\"phone\":";
+    out += _phoneConnected.load() ? "true" : "false";
+    if (_phoneConnected.load())
+    {
+        out += ",\"name\":" + jsonQuote(_phoneLabel);
+        out += ",\"method\":" + jsonQuote(_phoneMethod);
+        out += ",\"phoneType\":" + std::to_string(_phoneType);
+        out += ",\"wifi\":" + std::to_string(_phoneWifi);
+    }
+    return out + "}";
+}
+
+std::string Connection::pairedListJson() const
+{
+    std::lock_guard<std::mutex> lock(_phonesMutex);
+    return "{\"event\":\"paired\",\"phones\":" + listToJson(parsePairedList(_pairedList)) + "}";
+}
+
+void Connection::onPairedList(const Message &message)
+{
+    std::string text(reinterpret_cast<const char *>(message.data()), std::max(0, message.length()));
+    log_d("Paired list > %s", ascii(message.data(), message.length()).c_str());
+    {
+        std::lock_guard<std::mutex> lock(_phonesMutex);
+        _pairedList = text;
+    }
+    emitEvent(pairedListJson());
+}
+
+void Connection::onOnlineList(const Message &message)
+{
+    std::string text(reinterpret_cast<const char *>(message.data()), std::max(0, message.length()));
+    text.erase(std::find(text.begin(), text.end(), '\0'), text.end());
+    log_d("Online list > %s", text.c_str());
+
+    std::string out = "{\"event\":\"inrange\",\"addresses\":[";
+    bool first = true;
+    size_t start = 0;
+    while (start <= text.size())
+    {
+        size_t end = text.find(',', start);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string item = text.substr(start, end - start);
+        start = end + 1;
+        item.erase(0, item.find_first_not_of(" \t\r\n"));
+        item.erase(item.find_last_not_of(" \t\r\n") + 1);
+        if (item.empty())
+            continue;
+        if (!first)
+            out += ",";
+        out += jsonQuote(item);
+        first = false;
+    }
+    emitEvent(out + "]}");
+}
+
+void Connection::onControlEvent(int value)
+{
+    log_d("Control %d (%s)", value, controlName(value));
+    emitEvent("{\"event\":\"control\",\"code\":" + std::to_string(value) + ",\"name\":\"" + controlName(value) + "\"}");
+}
+
+bool Connection::sendControl(int value, std::string &err)
+{
+    if (!_connected)
+    {
+        err = "dongle not connected";
+        return false;
+    }
+    if (!send(Message::Control(value)))
+    {
+        err = "write queue full";
+        return false;
+    }
+    return true;
+}
+
+bool Connection::connectPhone(const std::string &address, std::string &err)
+{
+    if (!validAddress(address))
+    {
+        err = "address must look like AA:BB:CC:DD:EE:FF";
+        return false;
+    }
+    if (!_connected)
+    {
+        err = "dongle not connected";
+        return false;
+    }
+
+    // Use the dongle's own spelling of the address if it's in the paired list.
+    std::string target = address;
+    {
+        std::lock_guard<std::mutex> lock(_phonesMutex);
+        for (const PairedPhone &phone : parsePairedList(_pairedList))
+            if (sameAddress(phone.address, address))
+                target = phone.address;
+    }
+
+    std::unique_ptr<Message> message(new Message(CMD_CONNECT_DEVICE, true, 17));
+    std::memcpy(message->data(), target.data(), 17);
+    if (!send(std::move(message)))
+    {
+        err = "write queue full";
+        return false;
+    }
+    log_i("Requested phone %s", target.c_str());
+    return true;
+}
+
+bool Connection::forgetPhone(const std::string &address, std::string &err)
+{
+    if (!validAddress(address))
+    {
+        err = "address must look like AA:BB:CC:DD:EE:FF";
+        return false;
+    }
+    if (!_connected)
+    {
+        err = "dongle not connected";
+        return false;
+    }
+
+    std::string rebuilt;
+    {
+        std::lock_guard<std::mutex> lock(_phonesMutex);
+        bool found = false;
+        for (const PairedPhone &phone : parsePairedList(_pairedList))
+        {
+            if (sameAddress(phone.address, address))
+            {
+                found = true;
+                continue;
+            }
+            rebuilt += phone.line + "\n";
+        }
+        if (!found)
+        {
+            err = "phone not in the dongle's paired list";
+            return false;
+        }
+        _pairedList = rebuilt;
+    }
+
+    // The list ends with a \0 byte, as AutoKit sends it
+    std::unique_ptr<Message> message(new Message(CMD_DEVICE_LIST, true, rebuilt.size() + 1));
+    if (!rebuilt.empty())
+        std::memcpy(message->data(), rebuilt.data(), rebuilt.size());
+    message->data()[rebuilt.size()] = 0;
+    if (!send(std::move(message)))
+    {
+        err = "write queue full";
+        return false;
+    }
+    log_i("Forgot phone %s", address.c_str());
+    emitEvent(pairedListJson());
+    return true;
+}
+
+bool Connection::disconnectPhone(std::string &err)
+{
+    if (!_connected)
+    {
+        err = "dongle not connected";
+        return false;
+    }
+    if (!send(std::unique_ptr<Message>(new Message(CMD_DISCONNECT_PHONE, true))))
+    {
+        err = "write queue full";
+        return false;
+    }
+    return true;
+}
+
+bool Connection::requestInRange(std::string &err)
+{
+    return sendControl(CTRL_GET_ONLINE_LIST, err);
+}
+
+bool Connection::startPairing(std::string &err)
+{
+    return sendControl(CTRL_BT_PAIR_START, err);
+}
+
+bool Connection::startConnect(std::string &err)
+{
+    return sendControl(CTRL_START_CONNECT, err);
 }

@@ -196,6 +196,15 @@
 # They are mapped to keys defined above
 #key-pipe-path =
 
+# Path for the phone management control socket (Unix socket). Empty disables it.
+# Example /tmp/fastcarplay.sock
+# One command per line, plain text or JSON; answers and events are JSON lines:
+#   status, list, inrange, connect <address>, disconnect, forget <address>,
+#   pair, scan
+# Try it with: socat - UNIX-CONNECT:/tmp/fastcarplay.sock
+# See docs/control-socket.md
+#control-socket-path =
+
 # Map keys to control 
 # If you set log-level and press keys you will see their codes in logs
 #key-siri = 115             # S

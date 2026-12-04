@@ -60,6 +60,7 @@ public:
 
     // Key mapping section
     static inline Setting<std::string> keyPipe{"key-pipe-path", ""};
+    static inline Setting<std::string> controlSocket{"control-socket-path", ""};
     static inline KeySetting<int> keySiri{"key-siri", 115, 5};
     static inline KeySetting<int> keyNightOn{"key-nightmode-on", 122, 16};
     static inline KeySetting<int> keyNightOff{"key-nightmode-off", 120, 17};
