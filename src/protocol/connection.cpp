@@ -746,6 +746,20 @@ void Connection::onMessage(std::unique_ptr<Message> message)
         return;
     }
 
+    // Media info: a 4-byte kind, then for kind 1 the now-playing JSON (MediaSongName,
+    // MediaArtistName, MediaAlbumName, MediaSongDuration, MediaSongPlayTime...); kind 3 is the
+    // album art, not passed on. Values as used by node-carplay.
+    if (message->type() == CMD_MEDIA_INFO && message->length() > 4)
+    {
+        if (message->getInt(0) == 1)
+        {
+            std::string raw(reinterpret_cast<const char *>(message->data()) + 4, message->length() - 4);
+            raw.erase(std::find(raw.begin(), raw.end(), '\0'), raw.end());
+            emitEvent("{\"event\":\"media\",\"json\":" + jsonQuote(raw) + "}");
+        }
+        return;
+    }
+
     log_v("Unknown message %d [%d] > %s", message->type(), message->length(), bytes(message->data(), message->length(), 40).c_str());
 }
 
