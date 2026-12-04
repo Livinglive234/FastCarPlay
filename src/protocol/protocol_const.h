@@ -1,6 +1,12 @@
 #ifndef SRC_PROTOCOL_PROTOCOL_CONST
 #define SRC_PROTOCOL_PROTOCOL_CONST
 
+#include <cstdint>
+
+// Known Carlinkit product ids (vendor 0x1314). Used to find the dongle when
+// "product-id" is not set. Add new ids here if another revision appears.
+static const uint16_t CARLINKIT_PIDS[] = {0x1520, 0x1521};
+
 #define PROTOCOL_STATUS_UNKNOWN -1     // Manual > 0
 #define PROTOCOL_STATUS_INITIALISING 0 // Initialised > 1
 #define PROTOCOL_STATUS_NO_DEVICE 1    // Start linking > 3

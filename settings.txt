@@ -2,8 +2,9 @@
 # 1.General settings
 ##############################################################################
 
-# Dongle configuration (use lsusb to find yours)
-# Note that vendor id and product id are in decimals, not hex here
+# Dongle configuration. The dongle is found automatically (vendor 0x1314 with
+# product 0x1520 or 0x1521), so these are optional: uncomment to pin one device.
+# Values are in decimal, not hex (use lsusb to find yours).
 #vendor-id = 4884 # 0x1314
 #product-id = 5408 # 0x1520
 
