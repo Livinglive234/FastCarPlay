@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -11,6 +12,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "audio_gain.h"
 #include "common/functions.h"
 #include "common/json_text.h"
 #include "common/logger.h"
@@ -222,6 +224,38 @@ void ControlSocket::handleLine(int fd, const std::string &line)
         ok = _connection.startPairing(err);
     else if (cmd == "scan")
         ok = _connection.startConnect(err);
+    else if (cmd == "gain")
+    {
+        // JSON: {"cmd":"gain","stream":"aux","value":0.5}; text: gain aux 0.5
+        std::string stream;
+        float value = -1;
+        if (line[0] == '{')
+        {
+            char buf[16];
+            const uint8_t *data = reinterpret_cast<const uint8_t *>(line.data());
+            if (jsonFindString(data, line.size(), "stream", buf, sizeof(buf)))
+                stream = buf;
+            size_t v = line.find("\"value\":");
+            if (v != std::string::npos)
+                value = std::strtof(line.c_str() + v + 8, nullptr);
+        }
+        else
+        {
+            size_t space = address.find(' ');
+            stream = address.substr(0, space);
+            if (space != std::string::npos)
+                value = std::strtof(address.c_str() + space + 1, nullptr);
+        }
+        if (value < 0 || value > 1 || (stream != "main" && stream != "aux"))
+        {
+            ok = false;
+            err = "gain main|aux 0..1";
+        }
+        else
+        {
+            (stream == "main" ? AudioGain::main : AudioGain::aux).store(value);
+        }
+    }
     else
     {
         ok = false;

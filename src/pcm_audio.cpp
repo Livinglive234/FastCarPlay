@@ -92,7 +92,10 @@ void PcmAudio::fade(bool enable)
 void PcmAudio::fade(uint8_t *data, int32_t length)
 {
     bool fade = _fade.load();
-    if (!fade && _volume >= 1)
+    float gain = _gain ? _gain->load() : 1.0f;
+    if (gain < 0)
+        gain = 0;
+    if (!fade && _volume >= 1 && gain >= 1)
         return;
 
     int16_t *buf = reinterpret_cast<int16_t *>(data);
@@ -108,8 +111,9 @@ void PcmAudio::fade(uint8_t *data, int32_t length)
             if (_volume + FADE_IN_SPEED <= 1)
                 _volume = _volume + FADE_IN_SPEED;
         }
-        if (_volume < 1)
-            buf[i] = buf[i] * _volume;
+        float v = _volume * gain;
+        if (v < 1)
+            buf[i] = static_cast<int16_t>(buf[i] * v);
     }
 }
 

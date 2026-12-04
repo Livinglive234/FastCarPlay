@@ -25,6 +25,7 @@ class Connection;
 //   forget <address>      remove that phone from the dongle's paired list
 //   pair                  put the dongle in Bluetooth pairing mode
 //   scan                  start connecting (same as the autoconnect setting)
+//   gain main|aux <0..1>  extra gain on a stream (aux: nav prompts)
 class ControlSocket
 {
 public:

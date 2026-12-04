@@ -29,6 +29,7 @@ object per line. Up to 8 clients can be connected; events go to all of them.
 | `forget <address>` | `{"cmd":"forget","address":"..."}` | `ok` and a new `paired` event |
 | `pair` | `{"cmd":"pair"}` | `ok` |
 | `scan` | `{"cmd":"scan"}` | `ok` (start connecting, as `autoconnect = true` does at start) |
+| `gain <stream> <value>` | `{"cmd":"gain","stream":"aux","value":0.5}` | `ok`; extra gain 0..1 on the `main` or `aux` (nav prompts) stream, applied before playback |
 
 Answers to commands look like `{"ok":true,"cmd":"connect"}`, or
 `{"ok":false,"cmd":"connect","error":"dongle not connected"}`.

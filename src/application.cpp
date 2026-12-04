@@ -15,6 +15,7 @@
 #include "pcm_audio.h"
 #include "common/functions.h"
 #include "control_socket.h"
+#include "audio_gain.h"
 
 static KeySetting<int> *keyMap[] = {
     &Settings::keySiri,
@@ -376,6 +377,8 @@ void Application::loop()
         control.reset(new ControlSocket(Settings::controlSocket.value.c_str(), protocol));
 
     decoder.start(&protocol.videoStream, AV_CODEC_ID_H264);
+    audioMain.gain(&AudioGain::main);
+    audioAux.gain(&AudioGain::aux);
     audioMain.start(&protocol.audioStreamMain);
     audioAux.start(&protocol.audioStreamAux, &audioMain);
     protocol.start();

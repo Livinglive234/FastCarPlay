@@ -41,6 +41,8 @@ public:
     // Start playing raw PCM data from queue
     void start(AtomicQueue<Message> *data, PcmAudio *fader = nullptr);
     void stop();
+    // Extra gain (0..1) applied to everything this stream plays; nullptr = none.
+    void gain(std::atomic<float> *g) { _gain = g; }
 
 private:
     static ChannelConfig getConfig(const Message *msg);
@@ -63,6 +65,7 @@ private:
     AtomicQueue<Message> *_data;
     float _volume;
     float _fadedVolume;
+    std::atomic<float> *_gain = nullptr;
 };
 
 #endif /* SRC_PCM_AUDIO */
