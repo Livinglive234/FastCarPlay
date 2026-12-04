@@ -644,6 +644,12 @@ void Connection::onMessage(std::unique_ptr<Message> message)
         return;
     }
 
+    if (message->type() == CMD_AUDIO_DATA && message->length() > 12 && message->length() <= 16)
+    {
+        onAudioCommand(message->data()[12]);
+        return;
+    }
+
     if (message->type() == CMD_AUDIO_DATA && message->length() > 16)
     {
         int channel = message->getInt(8);
@@ -739,6 +745,34 @@ void Connection::onMessage(std::unique_ptr<Message> message)
     }
 
     log_v("Unknown message %d [%d] > %s", message->type(), message->length(), bytes(message->data(), message->length(), 40).c_str());
+}
+
+// Audio commands: what the phone's audio is for. A 13-byte audio message is the usual 12-byte
+// audio header plus one command byte. Values as used by node-carplay and carlinkit-cxx.
+void Connection::onAudioCommand(uint8_t code)
+{
+    const char *kind = nullptr;
+    bool start = false;
+    switch (code)
+    {
+    case 4: kind = "call"; start = true; break;
+    case 5: kind = "call"; break;
+    case 6: kind = "nav"; start = true; break;
+    case 7: kind = "nav"; break;
+    case 8: kind = "siri"; start = true; break;
+    case 9: kind = "siri"; break;
+    case 10: kind = "media"; start = true; break;
+    case 11: kind = "media"; break;
+    case 12: kind = "alert"; start = true; break;
+    case 13: kind = "alert"; break;
+    default: break;
+    }
+    log_d("Audio command %d (%s)", code, kind ? kind : "other");
+    if (kind)
+        emitEvent(std::string("{\"event\":\"audio\",\"kind\":\"") + kind + "\",\"start\":" +
+                  (start ? "true" : "false") + ",\"code\":" + std::to_string(code) + "}");
+    else
+        emitEvent("{\"event\":\"audio\",\"kind\":\"other\",\"code\":" + std::to_string(code) + "}");
 }
 
 const std::string Connection::status() const

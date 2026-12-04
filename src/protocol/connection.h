@@ -88,6 +88,7 @@ private:
     void onPhoneDisconnect();
     void onMessage(std::unique_ptr<Message> message);
     void emitEvent(const std::string &line);
+    void onAudioCommand(uint8_t code);
     void onPairedList(const Message &message);
     void onOnlineList(const Message &message);
     void onControlEvent(int value);

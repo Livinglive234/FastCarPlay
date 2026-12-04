@@ -45,6 +45,7 @@ When a client connects, it gets a `status` and a `paired` event right away.
 {"event":"phone","connected":false}
 {"event":"dongle","online":true}
 {"event":"boxinfo","json":"{...the dongle's own JSON, as a string...}"}
+{"event":"audio","kind":"call","start":true,"code":4}
 ```
 
 - `status`: `name` and `method` come from the dongle's info message and may arrive a moment
@@ -53,6 +54,10 @@ When a client connects, it gets a `status` and a `paired` event right away.
 - `control`: connection progress from the dongle (`scanning`, `device-found`,
   `device-not-found`, `connect-failed`, `bt-connected`, `wifi-connected`, and so on), or
   `unknown` with the raw code.
+- `audio`: what the phone's audio is for, from the dongle's audio commands: `kind` is `call`,
+  `nav`, `siri`, `media` or `alert`, with `start` true or false (`other` with just the raw
+  `code` for anything else). Codes 4/5 call, 6/7 nav, 8/9 Siri, 10/11 media, 12/13 alert; still
+  to confirm on this dongle.
 - `boxinfo`: the dongle's JSON info message, passed on as text. Its `DevList` array also lists
   the paired phones.
 
