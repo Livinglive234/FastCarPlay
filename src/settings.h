@@ -103,6 +103,8 @@ public:
     // Debug section
     static inline Setting<bool> codecLowDelay{"decode-low-delay", true};
     static inline Setting<bool> codecFast{"decode-fast", true};
+    static inline Setting<int> codecThreads{"decode-threads", 1};
+    static inline Setting<bool> codecSliceThreads{"decode-slice-threads", true};
     static inline Setting<bool> debugOverlay{"debug-overlay", false};
 
     static bool load(const std::string &filename);

@@ -263,13 +263,21 @@
 # 6.Debug
 ##############################################################################
 
-# Enable FFMPEG AV_CODEC_FLAG_LOW_DELAY for HW decoder.
+# Enable FFMPEG AV_CODEC_FLAG_LOW_DELAY (HW and SW decoder).
 # Force low delay.
 #decode-low-delay = true
 
-# Enable FFMPEG AV_CODEC_FLAG2_FAST for HW decoder.
+# Enable FFMPEG AV_CODEC_FLAG2_FAST (HW and SW decoder).
 # Allow non spec compliant speedup tricks.
 #decode-fast = true
+
+# SW decoder threads. 1 = single thread, lowest latency. 0 = FFmpeg chooses.
+# More threads with frame threading add (threads - 1) frames of delay.
+#decode-threads = 1
+
+# Restrict SW decoder threading to slices (no added delay). Set false to allow
+# frame threading: faster decode on big streams, but more lag.
+#decode-slice-threads = true
 
 # Draw debug info overlay on top of the video output.
 #debug-overlay = false

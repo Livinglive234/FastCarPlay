@@ -108,6 +108,20 @@ AVCodecContext *Decoder::load_codec(AVCodecID codec_id)
         return nullptr;
     }
 
+    // Same latency flags as the HW path: the Pi 5 has no H.264 block, so this is
+    // the path that actually runs there.
+    if (Settings::codecLowDelay)
+        result->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    if (Settings::codecFast)
+        result->flags2 |= AV_CODEC_FLAG2_FAST;
+
+    // Threading: frame threading delays output by (threads - 1) frames, so by
+    // default use slice threading only (no added delay; helps only if the
+    // stream has several slices). threads = 0 lets FFmpeg pick the count.
+    result->thread_count = Settings::codecThreads;
+    if (Settings::codecSliceThreads)
+        result->thread_type = FF_THREAD_SLICE;
+
     int ret = avcodec_open2(result, codec, nullptr);
     if (ret < 0)
     {
@@ -116,7 +130,8 @@ AVCodecContext *Decoder::load_codec(AVCodecID codec_id)
         return nullptr;
     }
 
-    log_i("SW decoder %s", codec->name);
+    log_i("SW decoder %s, threads %d (%s)", codec->name, result->thread_count,
+          (result->active_thread_type & FF_THREAD_FRAME) ? "frame" : "slice/none");
     return result;
 }
 
