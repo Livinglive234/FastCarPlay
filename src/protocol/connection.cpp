@@ -644,7 +644,9 @@ void Connection::onMessage(std::unique_ptr<Message> message)
         return;
     }
 
-    if (message->type() == CMD_AUDIO_DATA && message->length() > 12 && message->length() <= 16)
+    // Audio messages after the 12-byte header: 1 byte is a command, 4 bytes a volume ramp time
+    // (float, not a command), more is PCM.
+    if (message->type() == CMD_AUDIO_DATA && message->length() == 13)
     {
         onAudioCommand(message->data()[12]);
         return;
