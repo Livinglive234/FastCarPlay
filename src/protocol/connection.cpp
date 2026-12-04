@@ -446,7 +446,18 @@ libusb_device *Connection::link(libusb_device_handle *handler, uint8_t *epIn, ui
     if (fail(libusb_reset_device(handler), " Can't reset device"))
         return nullptr;
 
-    if (fail(libusb_set_configuration(handler, 1), "Can't set configuration"))
+    // Let libusb detach a kernel driver from the data interface if one is bound.
+    libusb_set_auto_detach_kernel_driver(handler, 1);
+
+    // The dongle is a composite device: interface 0 is the data pipe, interface 1
+    // is a small mass-storage volume that usb-storage binds. It already enumerates
+    // in configuration 1, and setting it again makes the kernel unbind usb-storage
+    // and reconfigure the whole device on every link. Only set it when needed.
+    // (Fix taken from mbt28/FastCarPlay, commit 3c8deb1.)
+    int currentConfig = 0;
+    libusb_get_configuration(handler, &currentConfig);
+    if (currentConfig != 1 &&
+        fail(libusb_set_configuration(handler, 1), "Can't set configuration"))
         return nullptr;
 
     if (fail(libusb_claim_interface(handler, 0), "Can't claim interface"))
