@@ -4,6 +4,9 @@
 #include <libusb-1.0/libusb.h>
 
 #include <atomic>
+#include <functional>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -43,6 +46,20 @@ public:
     std::string phoneName() const { return _phoneName; }
     const std::string status() const;
 
+    // Phone management, used by the control socket. All are safe to call from
+    // any thread. They return false and fill err when the request can't be sent.
+    using EventHandler = std::function<void(const std::string &)>;
+    void setEventHandler(EventHandler handler);
+    bool dongleOnline() const { return _connected.load(); }
+    std::string statusJson() const;
+    std::string pairedListJson() const;
+    bool connectPhone(const std::string &address, std::string &err);
+    bool forgetPhone(const std::string &address, std::string &err);
+    bool disconnectPhone(std::string &err);
+    bool requestInRange(std::string &err);
+    bool startPairing(std::string &err);
+    bool startConnect(std::string &err);
+
     AtomicQueue<Message> writeQueue;
     AtomicQueue<Message> videoStream;
     AtomicQueue<Message> audioStreamMain;
@@ -70,6 +87,11 @@ private:
     void onPhoneConnect();
     void onPhoneDisconnect();
     void onMessage(std::unique_ptr<Message> message);
+    void emitEvent(const std::string &line);
+    void onPairedList(const Message &message);
+    void onOnlineList(const Message &message);
+    void onControlEvent(int value);
+    bool sendControl(int value, std::string &err);
 
     std::thread _writeThread;
     std::thread _readThread;
@@ -91,6 +113,17 @@ private:
     std::string _method;
     std::string _phoneName;
     std::atomic<uint32_t> _transfered;
+
+    // Phone management state (guarded by _phonesMutex)
+    mutable std::mutex _phonesMutex;
+    std::string _pairedList; // Last paired list from the dongle, as sent
+    std::string _phoneLabel;
+    std::string _phoneMethod;
+    int _phoneType = 0;
+    int _phoneWifi = 0;
+
+    std::mutex _eventMutex;
+    EventHandler _eventHandler;
 };
 
 #endif /* SRC_PROTOCOL_CONNECTION */

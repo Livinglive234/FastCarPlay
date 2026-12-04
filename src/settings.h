@@ -13,7 +13,8 @@ class Settings
 public:
     // General section
     static inline Setting<int> vendorid{"vendor-id", 4884};
-    static inline Setting<int> productid{"product-id", 5408};
+    // 0 = auto-detect (vendor-id plus a known Carlinkit product id). Set a value to pin one device.
+    static inline Setting<int> productid{"product-id", 0};
     static inline Setting<int> width{"width", 1024};
     static inline Setting<int> height{"height", 576};
     static inline Setting<int> sourceFps{"source-fps", 60};
@@ -59,6 +60,7 @@ public:
 
     // Key mapping section
     static inline Setting<std::string> keyPipe{"key-pipe-path", ""};
+    static inline Setting<std::string> controlSocket{"control-socket-path", ""};
     static inline KeySetting<int> keySiri{"key-siri", 115, 5};
     static inline KeySetting<int> keyNightOn{"key-nightmode-on", 122, 16};
     static inline KeySetting<int> keyNightOff{"key-nightmode-off", 120, 17};

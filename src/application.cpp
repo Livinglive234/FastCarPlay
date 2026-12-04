@@ -14,6 +14,7 @@
 #include "decoder.h"
 #include "pcm_audio.h"
 #include "common/functions.h"
+#include "control_socket.h"
 
 static KeySetting<int> *keyMap[] = {
     &Settings::keySiri,
@@ -368,6 +369,11 @@ void Application::loop()
 
     if (Settings::keyPipe.value.length() > 2)
         _keyListener = new PipeListener(Settings::keyPipe.value.c_str());
+
+    // Declared after protocol, so it is destroyed first
+    std::unique_ptr<ControlSocket> control;
+    if (Settings::controlSocket.value.length() > 2)
+        control.reset(new ControlSocket(Settings::controlSocket.value.c_str(), protocol));
 
     decoder.start(&protocol.videoStream, AV_CODEC_ID_H264);
     audioMain.start(&protocol.audioStreamMain);

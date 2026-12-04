@@ -2,8 +2,9 @@
 # 1.General settings
 ##############################################################################
 
-# Dongle configuration (use lsusb to find yours)
-# Note that vendor id and product id are in decimals, not hex here
+# Dongle configuration. The dongle is found automatically (vendor 0x1314 with
+# product 0x1520 or 0x1521), so these are optional: uncomment to pin one device.
+# Values are in decimal, not hex (use lsusb to find yours).
 #vendor-id = 4884 # 0x1314
 #product-id = 5408 # 0x1520
 
@@ -194,6 +195,15 @@
 # Keys are byte value [1..255]
 # They are mapped to keys defined above
 #key-pipe-path =
+
+# Path for the phone management control socket (Unix socket). Empty disables it.
+# Example /tmp/fastcarplay.sock
+# One command per line, plain text or JSON; answers and events are JSON lines:
+#   status, list, inrange, connect <address>, disconnect, forget <address>,
+#   pair, scan
+# Try it with: socat - UNIX-CONNECT:/tmp/fastcarplay.sock
+# See docs/control-socket.md
+#control-socket-path =
 
 # Map keys to control 
 # If you set log-level and press keys you will see their codes in logs
