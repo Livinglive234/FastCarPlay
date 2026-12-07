@@ -246,7 +246,8 @@ void ControlSocket::handleLine(int fd, const std::string &line)
             if (space != std::string::npos)
                 value = std::strtof(address.c_str() + space + 1, nullptr);
         }
-        if (value < 0 || value > 1 || (stream != "main" && stream != "aux"))
+        // Written so NaN fails too (every comparison with NaN is false).
+        if (!(value >= 0 && value <= 1) || (stream != "main" && stream != "aux"))
         {
             ok = false;
             err = "gain main|aux 0..1";
