@@ -39,13 +39,18 @@ ControlSocket::ControlSocket(const char *path, Connection &connection)
     addr.sun_family = AF_UNIX;
     std::strncpy(addr.sun_path, _path.c_str(), sizeof(addr.sun_path) - 1);
     unlink(_path.c_str());
-    if (bind(_listenFd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0 || listen(_listenFd, 4) != 0)
+    // Mode 0660 from the start: a chmod after bind would leave a moment with wider access
+    mode_t oldMask = umask(0117);
+    int bound = ::bind(_listenFd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr));
+    int bindErrno = errno;
+    umask(oldMask);
+    errno = bindErrno;
+    if (bound != 0 || listen(_listenFd, 4) != 0)
     {
         std::string err = std::strerror(errno);
         close(_listenFd);
         throw std::runtime_error("[Control] Can't listen on " + _path + ": " + err);
     }
-    chmod(_path.c_str(), 0660);
 
     if (pipe2(_wake, O_CLOEXEC | O_NONBLOCK) != 0)
     {

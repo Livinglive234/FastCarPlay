@@ -8,8 +8,13 @@ own autoconnect order and tells FastCarPlay what to do.
 Enable it in `settings.txt`:
 
 ```
-control-socket-path = /tmp/fastcarplay.sock
+control-socket-path = /run/user/1000/fastcarplay.sock
 ```
+
+Use a directory only your user can write to: `$XDG_RUNTIME_DIR` (`/run/user/<your uid>`, see
+`echo $XDG_RUNTIME_DIR`), or one a systemd service makes with `RuntimeDirectory=`. Write the path
+out, since variables aren't expanded here. Avoid `/tmp`: any local user could take the name first.
+The socket itself is mode 0660 (your user and group).
 
 For your own autoconnect order, also set `autoconnect = false`, so the dongle doesn't just
 take the last phone at start.
@@ -69,7 +74,7 @@ When a client connects, it gets a `status` and a `paired` event right away.
 ### Try it
 
 ```
-socat - UNIX-CONNECT:/tmp/fastcarplay.sock
+socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/fastcarplay.sock
 ```
 
 Then type `list`, `inrange`, `connect AA:BB:CC:DD:EE:FF` and so on.

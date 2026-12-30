@@ -197,11 +197,11 @@
 #key-pipe-path =
 
 # Path for the phone management control socket (Unix socket). Empty disables it.
-# Example /tmp/fastcarplay.sock
+# Example /run/user/1000/fastcarplay.sock (your $XDG_RUNTIME_DIR, written out; not /tmp)
 # One command per line, plain text or JSON; answers and events are JSON lines:
 #   status, list, inrange, connect <address>, disconnect, forget <address>,
 #   pair, scan
-# Try it with: socat - UNIX-CONNECT:/tmp/fastcarplay.sock
+# Try it with: socat - UNIX-CONNECT:/run/user/1000/fastcarplay.sock
 # See docs/control-socket.md
 #control-socket-path =
 
